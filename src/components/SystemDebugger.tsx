@@ -210,10 +210,10 @@ export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
       {/* Collapsible Container */}
       <div className={cn(
         "bg-slate-950 border-l border-slate-800 flex flex-col h-full overflow-hidden font-mono shadow-2xl transition-all duration-500 ease-in-out",
-        isCollapsed ? "w-0 border-none" : "w-[450px]"
+        isCollapsed ? "w-0 border-none" : "w-[400px]"
       )}>
         {/* Header */}
-        <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between sticky top-0 z-10 min-w-[450px]">
+        <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between sticky top-0 z-10 min-w-[400px]">
           <div className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-primary" />
             <h2 className="font-bold text-sm text-slate-100 uppercase tracking-widest">Live System Logs</h2>
@@ -249,7 +249,7 @@ export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
         </div>
 
         {/* Logs Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent min-w-[450px]">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent min-w-[400px]">
           {filteredLogs.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-slate-600 space-y-2">
               <Terminal className="w-8 h-8 opacity-20" />
@@ -282,7 +282,7 @@ export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
         </div>
 
         {/* Footer */}
-        <div className="p-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-500 min-w-[450px]">
+        <div className="p-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-500 min-w-[400px]">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />

@@ -28,31 +28,31 @@ const insights = [
 export function AIInsights() {
   return (
     <Card className="border-none shadow-sm rounded-3xl overflow-hidden h-full">
-      <CardHeader className="p-8 pb-4 flex flex-row items-center justify-between">
+      <CardHeader className="p-4 md:p-6 lg:p-8 pb-4 flex flex-row items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-primary/10 rounded-xl">
-            <Sparkles className="w-5 h-5 text-primary" />
+            <Sparkles className="w-4 h-4 md:w-5 md:h-5 text-primary" />
           </div>
-          <CardTitle className="text-lg font-bold text-slate-900 tracking-tight">Коучинг AI-супервайзера</CardTitle>
+          <CardTitle className="text-sm md:text-lg font-bold text-slate-900 tracking-tight leading-tight truncate">Коучинг AI-супервайзера</CardTitle>
         </div>
-        <button className="text-xs font-bold text-primary hover:underline">Смотреть все</button>
+        <button className="text-[10px] md:text-xs font-bold text-primary hover:underline whitespace-nowrap ml-1 shrink-0">Все</button>
       </CardHeader>
-      <CardContent className="p-8 pt-0 space-y-4">
+      <CardContent className="p-4 md:p-6 lg:p-8 pt-0 space-y-3">
         {insights.map((insight, index) => (
-          <div key={index} className="flex gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-100/50 hover:border-primary/20 transition-all group">
-            <div className={`p-2 rounded-xl h-fit ${insight.color}`}>
-              <insight.icon className="w-4 h-4" />
+          <div key={index} className="flex gap-2.5 md:gap-4 p-3 md:p-4 rounded-2xl bg-slate-50 border border-slate-100/50 hover:border-primary/20 transition-all group overflow-hidden">
+            <div className={`p-1.5 md:p-2 rounded-xl h-fit shrink-0 ${insight.color}`}>
+              <insight.icon className="w-3.5 h-3.5 md:w-4 md:h-4" />
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-slate-800 leading-relaxed">{insight.message}</p>
-              <p className="text-xs text-slate-400 mt-1 font-medium">{insight.time}</p>
+            <div className="flex-1 min-w-0">
+              <p className="text-[11px] md:text-sm font-medium text-slate-800 leading-snug md:leading-relaxed break-words">{insight.message}</p>
+              <p className="text-[9px] md:text-xs text-slate-400 mt-1 font-medium">{insight.time}</p>
             </div>
           </div>
         ))}
         
-        <div className="mt-6 p-4 rounded-2xl bg-primary/5 border border-primary/10">
-          <p className="text-xs font-bold text-primary uppercase tracking-wider mb-2">Проактивный совет</p>
-          <p className="text-sm text-slate-700 italic font-medium">«Рекомендуется провести 5-минутный инструктаж для агента Марии по модулю „Доброжелательность прежде всего“».</p>
+        <div className="mt-4 md:mt-6 p-4 rounded-2xl bg-primary/5 border border-primary/10">
+          <p className="text-[10px] md:text-xs font-bold text-primary uppercase tracking-wider mb-2">Проактивный совет</p>
+          <p className="text-xs md:text-sm text-slate-700 italic font-medium leading-relaxed">«Рекомендуется провести 5-минутный инструктаж для агента Марии по модулю „Доброжелательность прежде всего“».</p>
         </div>
       </CardContent>
     </Card>

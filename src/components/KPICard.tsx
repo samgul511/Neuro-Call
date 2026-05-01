@@ -32,11 +32,11 @@ export function KPICard({ title, value, trend, trendLabel, icon: Icon, isNegativ
           </div>
         </div>
         
-        <div>
-          <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-3xl font-bold text-slate-900 tracking-tight">{value}</h3>
-            <span className="text-xs text-slate-400 font-medium">{trendLabel}</span>
+        <div className="mt-2">
+          <p className="text-xs sm:text-sm font-medium text-slate-500 mb-1 leading-tight">{title}</p>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">{value}</h3>
+            <span className="text-[10px] sm:text-xs text-slate-400 font-medium truncate">{trendLabel}</span>
           </div>
         </div>
       </CardContent>

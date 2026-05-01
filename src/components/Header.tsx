@@ -32,7 +32,7 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
         </Sheet>
 
         <h2 className="text-lg md:text-2xl font-bold text-slate-900 tracking-tight truncate max-w-[150px] md:max-w-none">
-          Neuro-Call Supervisor
+          Система контроля «Вера»
         </h2>
         
         <div className="relative group hidden md:block">

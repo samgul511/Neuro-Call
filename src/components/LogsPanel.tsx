@@ -62,7 +62,7 @@ const logs = [
     id: 8,
     time: "11:15:05",
     type: "info",
-    message: "Запуск системы мониторинга Neuro-Call",
+    message: "Запуск системы мониторинга «Вера»",
     icon: Info,
     color: "text-blue-500 bg-blue-50"
   }
