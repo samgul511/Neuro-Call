@@ -28,7 +28,34 @@ async function startServer() {
     next();
   });
 
-  const analysisHistory: any[] = [];
+  const DATA_DIR = path.join(process.cwd(), "data");
+  const HISTORY_FILE = path.join(DATA_DIR, "history.json");
+
+  // Ensure data directory exists
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+
+  let analysisHistory: any[] = [];
+  if (fs.existsSync(HISTORY_FILE)) {
+    try {
+      analysisHistory = JSON.parse(fs.readFileSync(HISTORY_FILE, "utf-8"));
+      console.log(`Loaded ${analysisHistory.length} items from persistent history:`, HISTORY_FILE);
+    } catch (err) {
+      console.error("Error loading persistent history file, starting empty:", err);
+    }
+  } else {
+    console.log("No persistent history file found, initializing empty.");
+  }
+
+  const saveHistory = () => {
+    try {
+      fs.writeFileSync(HISTORY_FILE, JSON.stringify(analysisHistory, null, 2), "utf-8");
+      console.log(`Successfully saved ${analysisHistory.length} items to persistent history.`);
+    } catch (err) {
+      console.error("Error saving persistent history:", err);
+    }
+  };
 
   const getRuDateTime = () => {
     const now = new Date();
@@ -91,6 +118,7 @@ async function startServer() {
       };
       
       analysisHistory.push(result);
+      saveHistory();
       res.json({ status: "success", ...result });
     }, 2000);
   });
@@ -119,6 +147,7 @@ async function startServer() {
       };
 
       analysisHistory.push(result);
+      saveHistory();
       
       res.json({
         status: "success",

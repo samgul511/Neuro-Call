@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # 1. Main Web Panel and Quality Control Management Server (Express + React SPA)
+  web:
+    container_name: neuromed-qc-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_SECRET=${VITE_API_SECRET:-default_development_key}
+      - PORT=3000
+    volumes:
+      - neuromed-qc-data:/usr/src/app/data
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # 2. AI Analytics & NLP Webhook Engine (FastAPI)
+  analytics-api:
+    container_name: neuromed-qc-analytics
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  # Persistent volume for keeping conversation audit logs secure and persistent across restarts
+  neuromed-qc-data:
+    driver: local
