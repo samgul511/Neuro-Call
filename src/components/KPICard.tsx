@@ -17,10 +17,10 @@ export function KPICard({ title, value, trend, trendLabel, icon: Icon, isNegativ
   const isAlert = isNegative ? isPositiveTrend : !isPositiveTrend;
 
   return (
-    <Card className="border-none shadow-sm hover:shadow-md transition-all duration-300 rounded-3xl overflow-hidden group">
-      <CardContent className="p-6">
-        <div className="flex justify-between items-start mb-4">
-          <div className="p-3 rounded-2xl bg-slate-50 group-hover:bg-primary/5 transition-colors">
+    <Card className="border-none shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07),0_10px_20px_-2px_rgba(0,0,0,0.04)] hover:shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_20px_25px_-5px_rgba(0,0,0,0.04)] transition-all duration-500 rounded-[2.5rem] overflow-hidden group bg-white/80 backdrop-blur-sm">
+      <CardContent className="p-7">
+        <div className="flex justify-between items-start mb-6">
+          <div className="p-4 rounded-2xl bg-slate-50 group-hover:bg-primary/10 transition-all duration-500 group-hover:scale-110">
             <Icon className="w-6 h-6 text-primary" />
           </div>
           <div className={cn(
@@ -36,7 +36,7 @@ export function KPICard({ title, value, trend, trendLabel, icon: Icon, isNegativ
           <p className="text-xs sm:text-sm font-medium text-slate-500 mb-1 leading-tight">{title}</p>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">{value}</h3>
-            <span className="text-[10px] sm:text-xs text-slate-400 font-medium truncate">{trendLabel}</span>
+            <span className="text-[10px] sm:text-xs text-slate-400 font-medium whitespace-nowrap">{trendLabel}</span>
           </div>
         </div>
       </CardContent>

@@ -20,9 +20,14 @@ const pieData = [
 
 export function Charts() {
   return (
-    <div className="grid grid-cols-1 2xl:grid-cols-3 gap-6 md:gap-8">
-      {/* Line Chart (2/3 width) */}
-      <Card className="2xl:col-span-2 border-none shadow-sm rounded-3xl overflow-hidden">
+    <div className="space-y-6">
+      <div className="flex items-center gap-2">
+        <div className="h-6 w-1 bg-primary rounded-full" />
+        <h3 className="text-sm font-bold text-slate-500 uppercase tracking-widest">Аналитические тренды</h3>
+      </div>
+      <div className="grid grid-cols-1 2xl:grid-cols-3 gap-6 md:gap-8">
+        {/* Line Chart (2/3 width) */}
+        <Card className="2xl:col-span-2 border-none shadow-[0_10px_25px_-5px_rgba(0,0,0,0.05),0_8px_10px_-6px_rgba(0,0,0,0.05)] rounded-3xl overflow-hidden bg-white">
         <CardHeader className="p-8 pb-0">
           <CardTitle className="text-lg font-bold text-slate-900 tracking-tight">Объем звонков и пропущенные вызовы</CardTitle>
           <p className="text-sm text-slate-500">Тренды производительности за последние 7 дней</p>
@@ -76,7 +81,7 @@ export function Charts() {
       </Card>
 
       {/* Donut Chart (1/3 width) */}
-      <Card className="border-none shadow-sm rounded-3xl overflow-hidden">
+      <Card className="border-none shadow-[0_10px_25px_-5px_rgba(0,0,0,0.05),0_8px_10px_-6px_rgba(0,0,0,0.05)] rounded-3xl overflow-hidden bg-white">
         <CardHeader className="p-8 pb-0">
           <CardTitle className="text-lg font-bold text-slate-900 tracking-tight">Распределение оценок операторов</CardTitle>
           <p className="text-sm text-slate-500">На основе оценки AI</p>
@@ -110,6 +115,7 @@ export function Charts() {
           </ResponsiveContainer>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

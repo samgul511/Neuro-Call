@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Terminal, Trash2, Filter, ChevronDown, Network, ShieldCheck, BrainCircuit, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ type LogType = "Network" | "Security" | "LLM" | "Error";
 interface LogEntry {
   id: string;
   timestamp: string;
+  date: string;
   type: LogType;
   message: string;
   payload?: any;
@@ -22,6 +23,7 @@ interface LogEntry {
 const initialLogs: LogEntry[] = [
   {
     id: "1",
+    date: "18.05.2026",
     timestamp: "11:42:15.234",
     type: "Network",
     message: "POST /api/v1/webhooks/telephony received",
@@ -29,6 +31,7 @@ const initialLogs: LogEntry[] = [
   },
   {
     id: "2",
+    date: "18.05.2026",
     timestamp: "11:42:15.890",
     type: "Security",
     message: "FZ-152 NER: Successfully masked patient name to [ФИО_СКРЫТО]",
@@ -36,6 +39,7 @@ const initialLogs: LogEntry[] = [
   },
   {
     id: "3",
+    date: "18.05.2026",
     timestamp: "11:42:16.450",
     type: "LLM",
     message: "Raw JSON evaluation process (FCR and Empathy scores)",
@@ -46,6 +50,7 @@ const initialLogs: LogEntry[] = [
   },
   {
     id: "4",
+    date: "18.05.2026",
     timestamp: "11:42:17.112",
     type: "Error",
     message: "Validation error: Missing mandatory field 'patient_id' in payload",
@@ -53,6 +58,7 @@ const initialLogs: LogEntry[] = [
   },
   {
     id: "5",
+    date: "18.05.2026",
     timestamp: "11:42:18.005",
     type: "Network",
     message: "GET /api/v1/agents/status?id=maria_garcia",
@@ -60,12 +66,14 @@ const initialLogs: LogEntry[] = [
   },
   {
     id: "6",
+    date: "18.05.2026",
     timestamp: "11:42:19.443",
     type: "Security",
     message: "Access granted: Supervisor Elena Sokolova (UID: supervisor_01)",
   },
   {
     id: "7",
+    date: "18.05.2026",
     timestamp: "11:42:20.120",
     type: "LLM",
     message: "Sentiment Analysis: Positive (0.88)",
@@ -76,7 +84,27 @@ const initialLogs: LogEntry[] = [
 export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
   const [logs, setLogs] = useState<LogEntry[]>(initialLogs);
   const [filter, setFilter] = useState<LogType | "All">("All");
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
+  const [hasUnreadLogs, setHasUnreadLogs] = useState(false);
+
+  useEffect(() => {
+    const handleNewLog = (event: any) => {
+      const newLog = event.detail;
+      setLogs(prev => [newLog, ...prev]);
+      if (isCollapsed) {
+        setHasUnreadLogs(true);
+      }
+    };
+    window.addEventListener("app-sys-log", handleNewLog);
+    return () => window.removeEventListener("app-sys-log", handleNewLog);
+  }, [isCollapsed]);
+
+  const toggleCollapse = () => {
+    setIsCollapsed(!isCollapsed);
+    if (isCollapsed) {
+      setHasUnreadLogs(false);
+    }
+  };
 
   const filteredLogs = filter === "All" ? logs : logs.filter(l => l.type === filter);
 
@@ -149,12 +177,15 @@ export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
             filteredLogs.map((log) => (
               <div key={log.id} className="space-y-1 group">
                 <div className="flex items-start gap-2">
-                  <span className="text-[10px] text-slate-600 shrink-0 mt-0.5">[{log.timestamp}]</span>
+                  <div className="flex flex-col shrink-0 mt-0.5">
+                    <span className="text-[9px] text-slate-400 font-bold leading-none mb-0.5">{log.date}</span>
+                    <span className="text-[10px] text-slate-500 leading-none">[{log.timestamp}]</span>
+                  </div>
                   <div className={cn("flex items-center gap-1 shrink-0 mt-0.5", getLogColor(log.type))}>
                     {getLogIcon(log.type)}
                     <span className="text-[10px] font-bold uppercase">{log.type}</span>
                   </div>
-                  <p className={cn("text-xs leading-relaxed break-words", getLogColor(log.type))}>
+                  <p className={cn("text-xs md:text-sm font-medium leading-relaxed break-words", getLogColor(log.type))}>
                     {log.message}
                   </p>
                 </div>
@@ -190,13 +221,19 @@ export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
     <div className="relative flex h-screen sticky top-0 z-[100]">
       {/* Toggle Button - Smaller and Russian text */}
       <button
-        onClick={() => setIsCollapsed(!isCollapsed)}
+        onClick={toggleCollapse}
         className={cn(
           "absolute top-1/2 -translate-y-1/2 w-8 h-24 bg-slate-900 border border-slate-700 rounded-l-xl flex items-center justify-center text-primary hover:text-white hover:bg-primary transition-all duration-500 shadow-2xl group z-[110]",
           isCollapsed ? "-left-8" : "-left-8"
         )}
         title={isCollapsed ? "Развернуть логи" : "Скрыть логи"}
       >
+        {hasUnreadLogs && isCollapsed && (
+          <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-ping z-[120]" />
+        )}
+        {hasUnreadLogs && isCollapsed && (
+          <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full z-[121]" />
+        )}
         <div className="flex flex-col items-center gap-2">
           <div className={cn("transition-transform duration-500", isCollapsed ? "rotate-0" : "rotate-180")}>
             <ChevronLeft className="w-4 h-4" />
@@ -259,12 +296,15 @@ export function SystemDebugger({ isMobile }: { isMobile?: boolean }) {
             filteredLogs.map((log) => (
               <div key={log.id} className="space-y-1 group">
                 <div className="flex items-start gap-2">
-                  <span className="text-[10px] text-slate-600 shrink-0 mt-0.5">[{log.timestamp}]</span>
+                  <div className="flex flex-col shrink-0 mt-0.5">
+                    <span className="text-[9px] text-slate-400 font-bold leading-none mb-0.5">{log.date}</span>
+                    <span className="text-[10px] text-slate-500 leading-none">[{log.timestamp}]</span>
+                  </div>
                   <div className={cn("flex items-center gap-1 shrink-0 mt-0.5", getLogColor(log.type))}>
                     {getLogIcon(log.type)}
                     <span className="text-[10px] font-bold uppercase">{log.type}</span>
                   </div>
-                  <p className={cn("text-xs leading-relaxed break-words", getLogColor(log.type))}>
+                  <p className={cn("text-xs md:text-sm font-medium leading-relaxed break-words", getLogColor(log.type))}>
                     {log.message}
                   </p>
                 </div>

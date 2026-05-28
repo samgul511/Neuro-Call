@@ -19,7 +19,7 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
   const [date, setDate] = useState<Date | undefined>(new Date());
 
   return (
-    <header className="h-20 bg-white/80 backdrop-blur-md border-b border-slate-100 flex items-center justify-between px-4 md:px-8 sticky top-0 z-50">
+    <header className="h-20 shrink-0 bg-white border-b border-slate-100 flex items-center justify-between px-4 md:px-8 z-40">
       <div className="flex items-center gap-4 md:gap-8">
         {/* Mobile Sidebar Trigger */}
         <Sheet>
@@ -31,8 +31,8 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
           </SheetContent>
         </Sheet>
 
-        <h2 className="text-lg md:text-2xl font-bold text-slate-900 tracking-tight truncate max-w-[150px] md:max-w-none">
-          Система контроля «Вера»
+        <h2 className="text-lg md:text-2xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
+          Система контроля «НейроМед»
         </h2>
         
         <div className="relative group hidden md:block">

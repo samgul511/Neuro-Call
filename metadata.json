@@ -1,5 +1,6 @@
 {
-  "name": "Система контроля стоматологии «Вера»",
+  "name": "Система контроля клиники «НейроМед»",
   "description": "Современная адаптивная панель администратора для супервайзеров медицинских колл-центров с аналитикой AI и отслеживанием производительности.",
-  "requestFramePermissions": ["microphone"]
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

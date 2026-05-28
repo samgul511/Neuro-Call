@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -5,16 +6,58 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MessageSquare, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const messages = [
+const initialMessages = [
   { id: "M-5001", operator: "Мария Иванова", patient: "FZ-152", channel: "WhatsApp", time: "10:15", status: "replied", score: 9.5, sentiment: "positive" },
   { id: "M-5002", operator: "Дмитрий Волков", patient: "AX-891", channel: "Telegram", time: "10:32", status: "pending", score: 0, sentiment: "neutral" },
   { id: "M-5003", operator: "Светлана Кузнецова", patient: "KM-443", channel: "Сайт", time: "11:05", status: "replied", score: 4.2, sentiment: "negative" },
-  { id: "M-5004", operator: "Роман Петров", patient: "PL-221", channel: "WhatsApp", time: "11:20", status: "replied", score: 8.8, sentiment: "positive" },
-  { id: "M-5005", operator: "Мария Иванова", patient: "TY-908", channel: "Telegram", time: "11:45", status: "replied", score: 9.1, sentiment: "positive" },
-  { id: "M-5006", operator: "Елена Белова", patient: "ZZ-777", channel: "WhatsApp", time: "12:10", status: "replied", score: 7.9, sentiment: "neutral" },
 ];
 
 export function MessagesTable() {
+  const [messages, setMessages] = useState([...initialMessages]);
+
+  useEffect(() => {
+    const fetchHistory = async (retryCount = 0) => {
+      try {
+        // Задержка перед первым запросом
+        if (retryCount === 0 && messages.length <= initialMessages.length) {
+          await new Promise(r => setTimeout(r, 600));
+        }
+
+        const res = await fetch("/api/v1/history");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const realMessages = data.filter((item: any) => item.type === "chat").map((item: any) => ({
+          id: item.id,
+          operator: item.operator || "Алексей Смирнов",
+          patient: item.patient || "System",
+          channel: item.channel || "Web Chat",
+          time: item.time || new Date(item.timestamp).toLocaleTimeString("ru-RU", { hour: '2-digit', minute: '2-digit' }),
+          date: item.date || new Date(item.timestamp).toLocaleDateString("ru-RU"),
+          status: item.status || "replied",
+          score: item.score || 0,
+          sentiment: item.sentiment || "neutral",
+          isNew: true
+        }));
+        
+        setMessages([...realMessages, ...initialMessages]);
+      } catch (e) {
+        console.error("Failed to fetch messages history:", e);
+        if (retryCount < 3) {
+          setTimeout(() => fetchHistory(retryCount + 1), 1000 * (retryCount + 1));
+        }
+      }
+    };
+
+    fetchHistory();
+    const historyHandler = () => fetchHistory(0);
+    window.addEventListener("history-updated", historyHandler);
+    const interval = setInterval(historyHandler, 5000);
+    return () => {
+      window.removeEventListener("history-updated", historyHandler);
+      clearInterval(interval);
+    };
+  }, []);
+
   const getSentimentColor = (sentiment: string) => {
     switch (sentiment) {
       case "positive": return "text-success";
@@ -48,19 +91,30 @@ export function MessagesTable() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent border-slate-100">
-                <TableHead className="font-bold text-slate-400 uppercase text-[10px] tracking-widest min-w-[100px]">ID диалога</TableHead>
-                <TableHead className="font-bold text-slate-400 uppercase text-[10px] tracking-widest min-w-[150px]">Оператор</TableHead>
-                <TableHead className="font-bold text-slate-400 uppercase text-[10px] tracking-widest min-w-[100px]">Канал</TableHead>
-                <TableHead className="font-bold text-slate-400 uppercase text-[10px] tracking-widest min-w-[100px]">Время</TableHead>
-                <TableHead className="font-bold text-slate-400 uppercase text-[10px] tracking-widest min-w-[100px]">Статус</TableHead>
-                <TableHead className="font-bold text-slate-400 uppercase text-[10px] tracking-widest min-w-[150px]">AI-скоринг</TableHead>
+                <TableHead className="font-bold text-slate-400 uppercase text-xs tracking-widest min-w-[100px]">ID / Дата</TableHead>
+                <TableHead className="font-bold text-slate-400 uppercase text-xs tracking-widest min-w-[150px]">Оператор</TableHead>
+                <TableHead className="font-bold text-slate-400 uppercase text-xs tracking-widest min-w-[100px]">Канал</TableHead>
+                <TableHead className="font-bold text-slate-400 uppercase text-xs tracking-widest min-w-[100px]">Время</TableHead>
+                <TableHead className="font-bold text-slate-400 uppercase text-xs tracking-widest min-w-[100px]">Статус</TableHead>
+                <TableHead className="font-bold text-slate-400 uppercase text-xs tracking-widest min-w-[150px]">AI-скоринг</TableHead>
                 <TableHead className="text-right"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {messages.map((msg) => (
-                <TableRow key={msg.id} className="group hover:bg-slate-50/50 border-slate-50 transition-colors">
-                  <TableCell className="font-bold text-slate-900">{msg.id}</TableCell>
+              {messages.map((msg, idx) => (
+                <TableRow key={`${msg.id}-${idx}`} className={cn(
+                  "group hover:bg-slate-50/50 border-slate-50 transition-colors",
+                  (msg as any).isNew && "bg-primary/5 animate-in fade-in slide-in-from-left-2 duration-700"
+                )}>
+                  <TableCell className="font-bold text-slate-900">
+                    <div className="flex flex-col">
+                      <span className="flex items-center gap-2">
+                        {msg.id}
+                        {(msg as any).isNew && <div className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse" />}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-medium tracking-tight">{(msg as any).date || "19.05.2026"}</span>
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <Avatar className="w-8 h-8">
@@ -75,7 +129,7 @@ export function MessagesTable() {
                       <Badge variant="outline" className="text-[10px] border-slate-100">{msg.channel}</Badge>
                     </div>
                   </TableCell>
-                  <TableCell className="text-slate-500 font-medium">{msg.time}</TableCell>
+                  <TableCell className="text-primary font-bold">{msg.time}</TableCell>
                   <TableCell>{getStatusBadge(msg.status)}</TableCell>
                   <TableCell>
                     {msg.status === "pending" ? (

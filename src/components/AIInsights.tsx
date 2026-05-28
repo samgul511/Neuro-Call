@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Sparkles, AlertCircle, Info, CheckCircle2 } from "lucide-react";
 
@@ -26,14 +27,40 @@ const insights = [
 ];
 
 export function AIInsights() {
+  const [totalTests, setTotalTests] = useState<number>(0);
+
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        const res = await fetch("/api/v1/history");
+        if (res.ok) {
+          const data = await res.json();
+          setTotalTests(data.length);
+        }
+      } catch (e) {
+        // Silently fail
+      }
+    };
+    fetchHistory();
+    const interval = setInterval(fetchHistory, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
   return (
-    <Card className="border-none shadow-sm rounded-3xl overflow-hidden h-full">
+    <Card className="border-none shadow-sm rounded-3xl overflow-hidden h-full bg-white">
       <CardHeader className="p-4 md:p-6 lg:p-8 pb-4 flex flex-row items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-primary/10 rounded-xl">
             <Sparkles className="w-4 h-4 md:w-5 md:h-5 text-primary" />
           </div>
-          <CardTitle className="text-sm md:text-lg font-bold text-slate-900 tracking-tight leading-tight truncate">Коучинг AI-супервайзера</CardTitle>
+          <div>
+            <CardTitle className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-tight">Коучинг AI-супервайзера</CardTitle>
+            {totalTests > 0 && (
+              <p className="text-[10px] text-primary font-bold uppercase tracking-tighter mt-0.5 animate-pulse">
+                Проверено сегодня: {totalTests}
+              </p>
+            )}
+          </div>
         </div>
         <button className="text-[10px] md:text-xs font-bold text-primary hover:underline whitespace-nowrap ml-1 shrink-0">Все</button>
       </CardHeader>
@@ -44,8 +71,8 @@ export function AIInsights() {
               <insight.icon className="w-3.5 h-3.5 md:w-4 md:h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[11px] md:text-sm font-medium text-slate-800 leading-snug md:leading-relaxed break-words">{insight.message}</p>
-              <p className="text-[9px] md:text-xs text-slate-400 mt-1 font-medium">{insight.time}</p>
+              <p className="text-xs md:text-sm font-medium text-slate-800 leading-snug md:leading-relaxed break-words">{insight.message}</p>
+              <p className="text-[10px] md:text-xs text-slate-400 mt-1 font-medium">{insight.time}</p>
             </div>
           </div>
         ))}
