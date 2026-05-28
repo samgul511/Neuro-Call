@@ -1,0 +1,12 @@
+node_modules
+dist
+data
+.git
+.gitignore
+.env
+.env.production
+.cache
+Dockerfile
+Dockerfile.python
+docker-compose.yml
+README.md

@@ -34,8 +34,11 @@ export function AIInsights() {
       try {
         const res = await fetch("/api/v1/history");
         if (res.ok) {
-          const data = await res.json();
-          setTotalTests(data.length);
+          const contentType = res.headers.get("content-type");
+          if (contentType && contentType.includes("application/json")) {
+            const data = await res.json();
+            setTotalTests(data.length);
+          }
         }
       } catch (e) {
         // Silently fail

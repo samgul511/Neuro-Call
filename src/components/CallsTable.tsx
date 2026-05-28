@@ -27,6 +27,12 @@ export function CallsTable() {
         
         const res = await fetch("/api/v1/history");
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        
+        const contentType = res.headers.get("content-type");
+        if (!contentType || !contentType.includes("application/json")) {
+          throw new Error("Received non-JSON response from server");
+        }
+        
         const data = await res.json();
         const realCalls = data.filter((item: any) => item.type === "call").map((item: any) => ({
             id: item.id,

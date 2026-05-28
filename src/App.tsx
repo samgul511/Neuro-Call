@@ -122,6 +122,10 @@ export default function App() {
       try {
         const res = await fetch("/api/health");
         if (res.ok) {
+          const contentType = res.headers.get("content-type");
+          if (!contentType || !contentType.includes("application/json")) {
+            throw new Error("Received non-JSON response for health check");
+          }
           const data = await res.json();
           window.dispatchEvent(new CustomEvent("app-sys-log", {
             detail: {
