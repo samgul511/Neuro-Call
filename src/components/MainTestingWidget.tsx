@@ -21,7 +21,15 @@ interface MainTestingWidgetProps {
 
 export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps) {
   const [messages, setMessages] = useState<Message[]>([
-    { role: "operator", content: "Здравствуйте! Вас приветствует регистратура клиники 'НейроМед'. Чем я могу вам помочь?" }
+    { role: "operator", content: "Здравствуйте! Вас приветствует регистратура клиники 'НейроМед'. Чем я могу вам помочь?" },
+    { role: "patient", content: "Добрый день. У меня сильно болит спина уже несколько дней, трудно сидеть." },
+    { role: "operator", content: "Понимаю вашу ситуацию, терпеть такую боль очень тяжело. Похоже, вам нужна консультация невролога. Подскажите, пожалуйста, у вас была травма или боль возникла внезапно?" },
+    { role: "patient", content: "Травм не было, заболело после вчерашней работы на даче." },
+    { role: "operator", content: "Поняла вас. На завтра у нас есть свободные окна к неврологу: в 10:00 утром или в 14:30. Какое время вам было бы удобнее?" },
+    { role: "patient", content: "Давайте на завтра в 10:00." },
+    { role: "operator", content: "Договорились. Записываю вас к неврологу на завтра в 10:00. Врач примет вас в 304 кабинете. Пожалуйста, сообщите ваше полное имя (ФИО)." },
+    { role: "patient", content: "Смирнов Алексей Викторович" },
+    { role: "operator", content: "Регистрация завершена! Смирнов Алексей Викторович, вы успешно записаны к неврологу на завтра в 10:00. Стоимость первичного приема 2500 рублей. Пожалуйста, подойдите за 10 минут до начала приема с паспортом." }
   ]);
   const [inputValue, setInputValue] = useState("");
   const role: "patient" | "operator" = "patient";
@@ -35,6 +43,49 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [isResultModalOpen, setIsResultModalOpen] = useState(false);
   
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const chatSelectedDayRef = useRef<string | null>(null);
+
+  const getNext7Days = () => {
+    const days = [];
+    const weekdays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+    const months = [
+      "января", "февраля", "марта", "апреля", "мая", "июня",
+      "июля", "августа", "сентября", "октября", "ноября", "декабря"
+    ];
+    const now = new Date();
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() + i);
+      const wDay = weekdays[d.getDay()];
+      const mDay = d.getDate();
+      const mName = months[d.getMonth()];
+      days.push(`${wDay}, ${mDay} ${mName}`);
+    }
+    return days;
+  };
+
+  const handleSelectDay = (day: string) => {
+    setSelectedDay(day);
+    chatSelectedDayRef.current = day;
+    dispatchLog("LLM", `Selected day via button UI: ${day}`);
+  };
+
+  const handleSelectTime = (time: string) => {
+    setSelectedTime(time);
+    chatSelectedTimeRef.current = time;
+    chatHasSelectedSlotRef.current = true;
+    chatDialogueStepRef.current = "name";
+    dispatchLog("LLM", `Selected time via button UI: ${time}`);
+
+    const operatorMessage: Message = {
+      role: "operator",
+      content: `Вы выбрали ${chatSelectedDayRef.current} в ${time}.\nПожалуйста, введите ваше имя для подтверждения записи.`
+    };
+    setMessages(prev => [...prev, operatorMessage]);
+  };
+  
   const voiceTranscriptRef = useRef<{role: string, content: string}[]>([]);
   const callProgressRef = useRef<"idle" | "calling" | "processing" | "done">("idle");
   const dialogueStepRef = useRef<"greeting" | "specialist" | "complaints" | "emergency_check" | "time" | "name" | "confirmed" | "emergency_advice">("greeting");
@@ -42,12 +93,16 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
   const hasProvidedComplaintsRef = useRef<boolean>(false);
   const hasSelectedSlotRef = useRef<boolean>(false);
 
-  const chatDialogueStepRef = useRef<"greeting" | "specialist" | "complaints" | "emergency_check" | "time" | "name" | "confirmed" | "emergency_advice">("greeting");
-  const chatRequestedSpecialistRef = useRef<string>("");
-  const chatHasProvidedComplaintsRef = useRef<boolean>(false);
-  const chatHasSelectedSlotRef = useRef<boolean>(false);
+  const chatDialogueStepRef = useRef<"greeting" | "specialist" | "complaints" | "emergency_check" | "time" | "name" | "confirmed" | "emergency_advice">("confirmed");
+  const chatRequestedSpecialistRef = useRef<string>("невролог");
+  const chatHasProvidedComplaintsRef = useRef<boolean>(true);
+  const chatHasSelectedSlotRef = useRef<boolean>(true);
   const voiceHasAgreedToBookingRef = useRef<boolean>(false);
-  const chatHasAgreedToBookingRef = useRef<boolean>(false);
+  const chatHasAgreedToBookingRef = useRef<boolean>(true);
+  const chatSelectedTimeRef = useRef<string | null>("10:00");
+  const voiceSelectedTimeRef = useRef<string | null>(null);
+  const chatPatientNameRef = useRef<string | null>("Смирнов Алексей Викторович");
+  const voicePatientNameRef = useRef<string | null>(null);
   const lastHandledResultIndex = useRef(-1);
   const isOperatorResponding = useRef(false);
   
@@ -98,17 +153,38 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
       chatHasProvidedComplaintsRef.current = false;
       chatHasSelectedSlotRef.current = false;
       chatHasAgreedToBookingRef.current = false;
+      chatSelectedTimeRef.current = null;
+      chatPatientNameRef.current = null;
+      setSelectedDay(null);
+      setSelectedTime(null);
+      chatSelectedDayRef.current = null;
     } else {
       dialogueStepRef.current = "greeting";
       requestedSpecialistRef.current = "";
       hasProvidedComplaintsRef.current = false;
       hasSelectedSlotRef.current = false;
       voiceHasAgreedToBookingRef.current = false;
+      voiceSelectedTimeRef.current = null;
+      voicePatientNameRef.current = null;
     }
+  };
+
+  const isExplicitSpecialistMention = (text: string): boolean => {
+    const t = text.toLowerCase().trim();
+    const allSpecials = [...CLINIC_KNOWLEDGE_BASE.specialists.primary, ...CLINIC_KNOWLEDGE_BASE.specialists.additional];
+    return allSpecials.some((specName) => {
+      const lowerName = specName.toLowerCase();
+      return t.includes(lowerName) || 
+        (lowerName === "лор" && (t.includes("ухо") || t.includes("нос") || t.includes("отит"))) ||
+        (lowerName === "офтальмолог" && t.includes("глаз"));
+    });
   };
 
   const getDialogueReply = (text: string, isChat: boolean = false) => {
     const userText = text.toLowerCase().trim();
+    const hasWords = (words: string[]) => {
+return words.some(word => userText.includes(word));
+};
 
     const stepRef = isChat ? chatDialogueStepRef : dialogueStepRef;
     const specRef = isChat ? chatRequestedSpecialistRef : requestedSpecialistRef;
@@ -121,24 +197,7 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
 
     const allSpecials = [...CLINIC_KNOWLEDGE_BASE.specialists.primary, ...CLINIC_KNOWLEDGE_BASE.specialists.additional];
 
-    // 1. Recover Specialist from previous messages if not set in current userText
-    if (!specRef.current) {
-      for (const msg of last10) {
-        if (msg.role === "patient") {
-          const mText = msg.content.toLowerCase();
-          for (const specName of allSpecials) {
-            const lowerName = specName.toLowerCase();
-            if (mText.includes(lowerName) || 
-                (lowerName === "лор" && (mText.includes("ухо") || mText.includes("нос") || mText.includes("отит"))) ||
-                (lowerName === "офтальмолог" && mText.includes("глаз"))) {
-              specRef.current = specName;
-              break;
-            }
-          }
-        }
-      }
-    }
-
+    
     // 2. Recover Symptoms / Complaints from previous messages if not set in current userText
     const isMoleRemovalInText = (t: string) => t.includes("родинк") || t.includes("удалить родинку") || t.includes("родонк") || t.includes("бородав");
     const hasSymptomInText = (t: string) => 
@@ -181,20 +240,7 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
 
     const agreedRef = isChat ? chatHasAgreedToBookingRef : voiceHasAgreedToBookingRef;
 
-    // 3. Recover Booking Agreement state from memory
-    if (!agreedRef.current) {
-      for (const msg of last10) {
-        if (msg.role === "patient") {
-          const mText = msg.content.toLowerCase();
-          if (bookingIntentKeywords.some(kw => mText.includes(kw))) {
-            agreedRef.current = true;
-            break;
-          }
-        }
-      }
-    }
-
-    // Helper to evaluate step sequence and prevent jumping backward
+       // Helper to evaluate step sequence and prevent jumping backward
     const stepLevel = (step: string): number => {
       switch (step) {
         case "greeting": return 1;
@@ -235,6 +281,10 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
       complaintsRef.current = false;
       slotRef.current = false;
       agreedRef.current = false;
+      const timeRef = isChat ? chatSelectedTimeRef : voiceSelectedTimeRef;
+      const nameRef = isChat ? chatPatientNameRef : voicePatientNameRef;
+      timeRef.current = null;
+      nameRef.current = null;
     }
 
     // 1. EMERGENCY CHECK (Highest Priority)
@@ -252,28 +302,32 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
         return CLINIC_KNOWLEDGE_BASE.scripts.emergencyAdvice.notCalled;
       }
     }
+    
+     // 3. COST / DURATION QUESTIONS
+    const isCostQuestion = hasWords([
+"цен",
+"стоим",
+"сколько стоит",
+"почем",
+"тариф"
+]);
 
-    // 2. OBJECTION: THINK IT OVER
-    if (userText.includes("я подумаю") || userText.includes("позже") || userText.includes("надо посоветоваться")) {
-      return CLINIC_KNOWLEDGE_BASE.scripts.objectionHandling.think;
-    }
 
-    // 3. COST / DURATION QUESTIONS
-    const isCostQuestion = userText.includes("стоит") || 
-                           userText.includes("стоимость") || 
-                           userText.includes("цена") || 
-                           userText.includes("цены") || 
-                           userText.includes("цену") || 
-                           userText.includes("почем") || 
-                           userText.includes("тариф") ||
-                           userText.includes("рубл") ||
-                           userText.includes("руб ");
+    const isAlternativeRequest =
+      userText.includes("другой вариант") ||
+      userText.includes("подешевле") ||
+      userText.includes("дешевле") ||
+      userText.includes("другого врача") ||
+      userText.includes("другой врач") ||
+      userText.includes("другую запись");
 
-    const isPriceComplaint = userText.includes("дорого") || 
-                              userText.includes("почему так") || 
-                              userText.includes("почему такая") || 
-                              userText.includes("скидк") ||
-                              userText.includes("снизить");
+    const isPriceComplaint =
+      isAlternativeRequest ||
+      userText.includes("дорого") || 
+      userText.includes("почему так") || 
+      userText.includes("почему такая") || 
+      userText.includes("скидк") ||
+      userText.includes("снизить");
 
     const isDurationQuestion = userText.includes("длится") || 
                                 userText.includes("длительность") || 
@@ -285,28 +339,32 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
                                 userText.includes("час");
 
     if (isCostQuestion || isPriceComplaint || isDurationQuestion) {
-      if (isPriceComplaint) {
-        return "Понимаю вас, планирование бюджета — важный вопрос. Приемы в «НейроМед» длятся полноценно до 40–50 минут. Это дает врачу высшей категории возможность провести детальное обследование на передовом оборудовании без спешки, собрать полный анамнез и разработать действительно эффективную терапию.";
-      } else if (isCostQuestion && isDurationQuestion) {
-        if (specRef.current === "косметолог") {
-          return "Процедура и прием косметолога длятся в среднем от 40 до 60 минут. Стоимость первичной консультации врача-косметолога составляет 3000 рублей, а цены на процедуры начинаются от 5000 рублей в зависимости от выбранной методики.";
-        } else {
-          return "Первичная консультация длится от 40 до 60 минут, а стоимость приема специалиста составляет 2500 рублей.";
-        }
-      } else if (isCostQuestion) {
-        const querySpec = specRef.current || "";
-        if (querySpec === "косметолог") {
-          return "Стоимость первичной консультации косметолога — 3000 рублей. Если потребуется процедура, то врач после осмотра подберет оптимальный вариант и сразу рассчитает точную стоимость.";
-        } else if (querySpec === "невролог") {
-          return "Первичный прием невролога у нас стоит 2500 рублей. В эту стоимость входит детальный специализированный осмотр длительностью до 40 минут.";
-        } else {
-          const specText = querySpec || "врача-специалиста";
-          return `Стоимость первичного приема ${specText} в нашей клинике составляет 2500 рублей (для косметолога — 3000 рублей).`;
-        }
-      } else if (isDurationQuestion) {
-        return "Обычно первичная консультация и осмотр у нас длится от 40 до 60 минут. Этого времени полностью хватает для качественной беседы и выработки плана лечения.";
-      }
+if (isPriceComplaint) {
+  const lastOperatorMsg = [...history].reverse().find(msg => msg.role === "operator")?.content || "";
+  const wasAlternativeOffered = lastOperatorMsg.includes("другой вариант записи");
+
+  if (wasAlternativeOffered && (isAlternativeRequest || hasWords(["да", "хочу", "давайте", "согласен", "согласна"]))) {
+    return "Могу предложить другого специалиста, другое время или другой ценовой диапазон. Что для вас предпочтительнее?";
+  }
+  return "Понимаю ваш вопрос. Первичный прием включает полноценную консультацию и детальный осмотр специалиста. При необходимости я могу подобрать другой вариант записи.";
+}
+
+if (isCostQuestion) {
+return "Стоимость зависит от специалиста и вида приема. Подскажите, к какому врачу или на какую услугу вас интересует цена?";
+}
+
+if (isDurationQuestion) {
+return "Продолжительность первичного приема обычно составляет от 30 до 60 минут в зависимости от специалиста и причины обращения.";
+}
+}
+
+
+    // 2. OBJECTION: THINK IT OVER
+    if (userText.includes("я подумаю") || userText.includes("позже") || userText.includes("надо посоветоваться")) {
+      return CLINIC_KNOWLEDGE_BASE.scripts.objectionHandling.think;
     }
+
+    
 
     // 3.5. PRESENCE AND AVAILABILITY QUESTIONS (INFORMATIONAL CHECK)
     let matchedSpecialist = "";
@@ -327,7 +385,8 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
     const isEkg = userText.includes("экг");
     const matchedService = isMrt ? "МРТ" : isUzi ? "УЗИ" : isKt ? "КТ" : isAnalizy ? "анализы" : isEkg ? "ЭКГ" : "";
 
-    const hasBookingIntentNow = bookingIntentKeywords.some(kw => userText.includes(kw));
+    const hasBookingIntentNow = bookingIntentKeywords.some(kw => userText.includes(kw)) ||
+      userText.split(/[\s,.\-!?]+/).some(w => ["да", "хочу", "записаться", "конечно", "подходит"].includes(w));
 
     if (hasBookingIntentNow) {
       agreedRef.current = true;
@@ -347,6 +406,7 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
 
     if ((matchedSpecialist || matchedService) && !agreedRef.current) {
       if (matchedSpecialist) {
+       specRef.current = matchedSpecialist;
         let pluralSpec = "";
         const specLower = matchedSpecialist.toLowerCase();
         if (specLower === "гинеколог") pluralSpec = "гинекологи";
@@ -411,7 +471,11 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
 
     // Extract Slot selection
     let selectedSlot = "";
-    if (stepRef.current === "time" || userText.includes("слот") || userText.includes("время") || userText.includes("10") || userText.includes("14")) {
+    const timeRef = isChat ? chatSelectedTimeRef : voiceSelectedTimeRef;
+    if (timeRef.current) {
+      selectedSlot = timeRef.current;
+      slotRef.current = true;
+    } else if (stepRef.current === "time" || userText.includes("слот") || userText.includes("время") || userText.includes("10") || userText.includes("14")) {
       if (userText.includes("10") || userText.includes("утра") || userText.includes("первое")) {
         selectedSlot = "10:00";
         slotRef.current = true;
@@ -422,7 +486,7 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
     }
 
     // Identify mapped specialist if symptoms only are given and no specialist is selected
-    if (!specRef.current || specRef.current === "терапевт") {
+    if (!specRef.current) {
       if (isMoleRemovalRequest || userText.includes("высыпан") || userText.includes("постакне") || userText.includes("акне") || userText.includes("кожа") || userText.includes("пигмент") || userText.includes("морщин")) {
         specRef.current = "косметолог";
       } else if (userText.includes("спина") || userText.includes("поясни") || userText.includes("позвоночник") || userText.includes("голова") || userText.includes("мигрень") || userText.includes("боль")) {
@@ -433,7 +497,8 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
         specRef.current = "гастроэнтеролог";
       }
     }
-
+     
+    
     // 5. DIALOGUE FLOW HANDLING BY CURRENT STEP
 
     // If already confirmed
@@ -442,7 +507,18 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
     }
 
     // If at Name step: we need user's full name to confirm
+    const nameRef = isChat ? chatPatientNameRef : voicePatientNameRef;
     if (stepRef.current === "name") {
+      if (nameRef.current) {
+        transitionTo("confirmed");
+        if (isChat) {
+          const spec = specRef.current || "терапевт";
+          const day = chatSelectedDayRef.current || "выбранный день";
+          const time = chatSelectedTimeRef.current || "10:00";
+          return `Спасибо.\n\nПредварительная запись создана.\n\nСпециалист: ${spec}\nДата: ${day}\nВремя: ${time}\nПациент: ${nameRef.current}\n\nАдминистратор свяжется с вами для подтверждения.`;
+        }
+        return CLINIC_KNOWLEDGE_BASE.scripts.nameRequest.success(nameRef.current);
+      }
       const words = text.trim().split(/\s+/);
       const looksLikeQuestionOrStatement = 
         userText.includes("?") || 
@@ -461,7 +537,14 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
         userText.includes("скидк");
 
       if (words.length >= 1 && !looksLikeQuestionOrStatement && !userText.includes("записать") && !userText.includes("хочу") && !userText.includes("прием")) {
+        nameRef.current = text.trim();
         transitionTo("confirmed");
+        if (isChat) {
+          const spec = specRef.current || "терапевт";
+          const day = chatSelectedDayRef.current || "выбранный день";
+          const time = chatSelectedTimeRef.current || "10:00";
+          return `Спасибо.\n\nПредварительная запись создана.\n\nСпециалист: ${spec}\nДата: ${day}\nВремя: ${time}\nПациент: ${text.trim()}\n\nАдминистратор свяжется с вами для подтверждения.`;
+        }
         return CLINIC_KNOWLEDGE_BASE.scripts.nameRequest.success(text.trim());
       } else {
         return CLINIC_KNOWLEDGE_BASE.scripts.nameRequest.fail;
@@ -504,21 +587,53 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
       if (specRef.current === "косметолог") {
         return "Подскажите, пожалуйста, что вас беспокоит или с каким запросом хотите обратиться к косметологу? Это по эстетическим причинам или возник дискомфорт?";
       } else {
-        return CLINIC_KNOWLEDGE_BASE.scripts.specialistSelection.confirmed(specRef.current);
+        return `Поняла вас. Подскажите, пожалуйста, что именно вас беспокоит?`;
+
       }
     }
 
     // If no specialist and no complaints known
     // Check for standard greeting or general greeting
     const hasGreeting = userText.includes("привет") || userText.includes("здравствуй") || userText.includes("добрый день") || userText.includes("добрый вечер");
-    if (hasGreeting) {
-      transitionTo("specialist");
-      return "Здравствуйте! Вас приветствует регистратура клиники 'НейроМед'. Чем я могу вам помочь?";
-    }
+    if (hasGreeting && messagesRef.current.length <= 2) {
+transitionTo("specialist");
+return "Здравствуйте! Подскажите, пожалуйста, что вас беспокоит?";
+}
+
 
     // Default fallback - ask for specialist
     transitionTo("specialist");
     return "Здравствуйте! Вас приветствует регистратура клиники 'НейроМед'. Подскажите, пожалуйста, к какому специалисту вы хотите записаться или что конкретно вас беспокоит?";
+  };
+
+  const runNluParse = async (text: string, isChat: boolean): Promise<{
+    intent: string;
+    specialist: string | null;
+    complaints: string | null;
+    agreed_to_booking: boolean;
+    selected_time: string | null;
+    patient_name: string | null;
+    confidence: number;
+    error?: string;
+  } | null> => {
+    try {
+      const stepRef = isChat ? chatDialogueStepRef : dialogueStepRef;
+      const response = await fetch("/api/v1/nlu/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          stage: stepRef.current
+        })
+      });
+      if (!response.ok) {
+        throw new Error(`Server returned status ${response.status}`);
+      }
+      return await response.json();
+    } catch (e) {
+      console.warn("runNluParse fallback triggered due to error:", e);
+      return null;
+    }
   };
 
   const startVoiceTest = async () => {
@@ -565,11 +680,35 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
             isOperatorResponding.current = true;
 
             // Simulate AI Operator response after user phrase
-            setTimeout(() => {
+            setTimeout(async () => {
               setIsTyping(true);
               
+              try {
+                const nluResult = await runNluParse(text, false);
+                if (nluResult && nluResult.confidence >= 0.8) {
+                  dispatchLog("LLM", "Voice NLU Parse Success", nluResult);
+                  if (nluResult.specialist) {
+                    const currentSpec = requestedSpecialistRef.current;
+                    if (!currentSpec || isExplicitSpecialistMention(text)) {
+                      requestedSpecialistRef.current = nluResult.specialist;
+                    }
+                  }
+                  if (nluResult.complaints) hasProvidedComplaintsRef.current = true;
+                  if (nluResult.agreed_to_booking !== undefined) voiceHasAgreedToBookingRef.current = nluResult.agreed_to_booking;
+                  if (nluResult.selected_time) {
+                    voiceSelectedTimeRef.current = nluResult.selected_time;
+                    hasSelectedSlotRef.current = true;
+                  }
+                  if (nluResult.patient_name) voicePatientNameRef.current = nluResult.patient_name;
+                } else {
+                  dispatchLog("LLM", nluResult ? `Voice NLU confidence low (${nluResult.confidence}), falling back` : "Voice NLU failed/offline, falling back to regex");
+                }
+              } catch (e) {
+                dispatchLog("LLM", "Voice NLU Exception, fallback to regex", { error: String(e) });
+              }
+
               setTimeout(() => {
-                const reply = getDialogueReply(text);
+                const reply = getDialogueReply(text, false);
                 
                 setVoiceTranscript(prev => [...prev, { role: "operator", content: reply }]);
                 setIsTyping(false);
@@ -587,7 +726,7 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
                     processCallAnalysis();
                   }, 3000);
                 }
-              }, 1200);
+              }, 400);
             }, 400);
           }
         }
@@ -745,8 +884,33 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
     // AI Operator Auto-response for Chat
     if (role === "patient") {
       dispatchLog("LLM", "Patient message received, generating AI response...", { content: newMessage.content });
-      setTimeout(() => {
+      setTimeout(async () => {
         setIsTyping(true);
+
+        try {
+          const nluResult = await runNluParse(newMessage.content, true);
+          if (nluResult && nluResult.confidence >= 0.8) {
+            dispatchLog("LLM", "Chat NLU Parse Success", nluResult);
+            if (nluResult.specialist) {
+              const currentSpec = chatRequestedSpecialistRef.current;
+              if (!currentSpec || isExplicitSpecialistMention(newMessage.content)) {
+                chatRequestedSpecialistRef.current = nluResult.specialist;
+              }
+            }
+            if (nluResult.complaints) chatHasProvidedComplaintsRef.current = true;
+            if (nluResult.agreed_to_booking !== undefined) chatHasAgreedToBookingRef.current = nluResult.agreed_to_booking;
+            if (nluResult.selected_time) {
+              chatSelectedTimeRef.current = nluResult.selected_time;
+              chatHasSelectedSlotRef.current = true;
+            }
+            if (nluResult.patient_name) chatPatientNameRef.current = nluResult.patient_name;
+          } else {
+            dispatchLog("LLM", nluResult ? `Chat NLU confidence low (${nluResult.confidence}), falling back` : "Chat NLU failed/offline, falling back to regex");
+          }
+        } catch (e) {
+          dispatchLog("LLM", "Chat NLU Exception, fallback to regex", { error: String(e) });
+        }
+
         setTimeout(() => {
           const reply = getDialogueReply(newMessage.content, true);
           const opMessage: Message = { role: "operator", content: reply };
@@ -763,15 +927,16 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
               analyzeChat();
             }, 1500);
           }
-        }, 800); // Faster response
+        }, 400);
       }, 300);
     }
   };
 
   const analyzeChat = async () => {
-    const currentMessages = messagesRef.current;
+        const currentMessages = messagesRef.current;
     if (currentMessages.length === 0) return;
-    
+    console.log("ANALYZE CHAT STARTED");
+
     setIsAnalyzing(true);
     dispatchLog("LLM", "Starting chat analysis", { messageCount: currentMessages.length });
     
@@ -825,10 +990,13 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
       }
 
       // Имитация успешного анализа для демонстрации, если API временно недоступен
-      onAnalysisSuccess({
+      const fallbackData = {
         kpis: { fcr: 92, empathy: 8.8, compliance: 99 },
         causal_feedback: "AI Инсайт: (Demo Mode) Пациент доволен быстрым ответом оператора."
-      });
+      };
+      setAnalysisResult(fallbackData);
+      setIsResultModalOpen(true);
+      onAnalysisSuccess(fallbackData);
     } finally {
       setIsAnalyzing(false);
     }
@@ -843,7 +1011,7 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
         </CardTitle>
       </CardHeader>
       <CardContent className="p-4 md:p-6 flex-1 flex flex-col min-h-0">
-        <Tabs defaultValue="voice" className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <Tabs defaultValue="chat" className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <TabsList className="flex w-full bg-slate-100/50 p-1 rounded-2xl mb-4 h-11">
             <TabsTrigger value="voice" className="flex-1 rounded-xl gap-2 text-xs md:text-sm px-3 data-active:bg-white data-active:shadow-sm">
               <Mic className="w-4 h-4" />
@@ -944,6 +1112,27 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
           </TabsContent>
 
           <TabsContent value="chat" className="flex-1 flex flex-col min-h-0">
+            {/* Имитация премиум-заголовка мессенджера */}
+            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 mb-3 flex items-center justify-between shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <div className="relative">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">НМ</div>
+                  <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border-2 border-white rounded-full animate-pulse"></span>
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900">AI-Регистратор «НейроМед»</h4>
+                  <p className="text-[9px] text-slate-500 flex items-center gap-1">
+                    <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
+                    В сети • Симуляция завершена
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-primary/10 text-primary">SMS & Web</span>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-100">LiveSTT</span>
+              </div>
+            </div>
+
             <div className="flex justify-between items-center mb-2 px-1">
                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Диалог в чате</p>
                <Button 
@@ -975,18 +1164,26 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
                     msg.role === "operator" ? "ml-auto flex-row-reverse text-right" : "mr-auto"
                   )}>
                     <div className={cn(
-                      "p-2 rounded-xl h-fit shrink-0",
+                      "p-2 rounded-xl h-fit shrink-0 shadow-sm",
                       msg.role === "operator" ? "bg-primary/10 text-primary" : "bg-slate-200 text-slate-600"
                     )}>
                       {msg.role === "operator" ? <Bot className="w-4 h-4" /> : <User className="w-4 h-4" />}
                     </div>
-                    <div className={cn(
-                      "p-3 rounded-2xl text-sm leading-relaxed transition-all duration-300",
-                      msg.role === "operator" 
-                        ? "bg-primary text-white rounded-tr-none shadow-md shadow-primary/20 ring-1 ring-white/10" 
-                        : "bg-white border border-slate-100 shadow-sm rounded-tl-none text-slate-700 hover:border-slate-200"
-                    )}>
-                      {msg.content}
+                    <div className="flex flex-col gap-1 max-w-[calc(100%-2.5rem)]">
+                      <div className={cn(
+                        "p-3 rounded-2xl text-xs sm:text-sm leading-relaxed transition-all duration-300 shadow-sm",
+                        msg.role === "operator" 
+                          ? "bg-primary text-white rounded-tr-none shadow-md shadow-primary/10 ring-1 ring-white/10 text-left" 
+                          : "bg-white border border-slate-100 rounded-tl-none text-slate-700 hover:border-slate-200 text-left"
+                      )}>
+                        {msg.content}
+                      </div>
+                      <span className={cn(
+                        "text-[9px] font-mono text-slate-400 px-1",
+                        msg.role === "operator" ? "text-right" : "text-left"
+                      )}>
+                        {`10:${String(idx * 2).padStart(2, "0")}`}
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -1004,20 +1201,88 @@ export function MainTestingWidget({ onAnalysisSuccess }: MainTestingWidgetProps)
             </ScrollArea>
 
             <div className="space-y-4">
+              {chatDialogueStepRef.current === "time" && !chatHasSelectedSlotRef.current && (
+                <div className="bg-slate-100/80 border border-slate-200/60 rounded-2xl p-4 mb-2 space-y-4 scale-95 origin-bottom animate-in fade-in slide-in-from-bottom-2 duration-300">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-primary" />
+                      Запись к специалисту: <span className="text-primary font-black uppercase tracking-tight">{chatRequestedSpecialistRef.current || "терапевт"}</span>
+                    </div>
+                    {selectedDay && (
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-6 text-[10px] text-slate-500 hover:text-red-500 rounded-lg p-1"
+                        onClick={() => {
+                          setSelectedDay(null);
+                          chatSelectedDayRef.current = null;
+                        }}
+                      >
+                        Изменить день
+                      </Button>
+                    )}
+                  </div>
+
+                  {!selectedDay ? (
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Выберите удобную дату:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {getNext7Days().map((day) => (
+                          <Button
+                            key={day}
+                            variant="outline"
+                            size="sm"
+                            className="rounded-xl text-[11px] bg-white border-slate-200 text-slate-800 hover:bg-primary/5 hover:border-primary/50 hover:text-primary transition-all font-medium py-1 px-2.5 h-7"
+                            onClick={() => handleSelectDay(day)}
+                          >
+                            {day}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="text-[11px] text-slate-600 bg-white border border-slate-100 rounded-xl p-2 flex items-center justify-between shadow-sm">
+                        <span>Выбранная дата:</span>
+                        <span className="font-bold text-slate-900">{selectedDay}</span>
+                      </div>
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Выберите время приема:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {["10:00", "14:30", "16:00", "18:30"].map((time) => (
+                            <Button
+                              key={time}
+                              variant="outline"
+                              size="sm"
+                              className="rounded-xl text-xs bg-white border-slate-200 text-slate-800 hover:bg-primary/5 hover:border-primary/50 hover:text-primary transition-all font-bold px-3 py-1 h-7"
+                              onClick={() => handleSelectTime(time)}
+                            >
+                              {time}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Input 
-                    placeholder="Введите сообщение..." 
+                    placeholder={chatDialogueStepRef.current === "time" && !chatHasSelectedSlotRef.current ? "Выберите день и время кнопками выше..." : "Введите сообщение..."} 
                     className="rounded-xl pr-10 border-slate-200"
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && addMessage()}
+                    onKeyDown={(e) => e.key === "Enter" && !(chatDialogueStepRef.current === "time" && !chatHasSelectedSlotRef.current) && addMessage()}
+                    disabled={chatDialogueStepRef.current === "time" && !chatHasSelectedSlotRef.current}
                   />
                   <Button 
                     variant="ghost" 
                     size="sm" 
-                    className="absolute right-1 top-1 bottom-1 h-auto px-2 rounded-lg text-primary"
+                    className="absolute right-1 top-1 bottom-1 h-auto px-2 rounded-lg text-primary disabled:opacity-30"
                     onClick={addMessage}
+                    disabled={chatDialogueStepRef.current === "time" && !chatHasSelectedSlotRef.current}
                   >
                     <Send className="w-4 h-4" />
                   </Button>
