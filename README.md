@@ -1,20 +1,117 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Нейромед — контроль качества работы менеджеров
 
-# Run and deploy your AI Studio app
+## Что это и зачем
 
-This contains everything you need to run your app locally.
+Демо-приложение для клиники «НейроМед» (проект AiCollab): AI-администратор
+регистратуры разговаривает с пациентом голосом или в чате, ведёт диалог
+(специалист → жалобы → время приёма → ФИО → подтверждение записи), а также
+проводит анализ готовых диалогов и выдаёт оценки качества.
 
-View your app in AI Studio: https://ai.studio/apps/5816d659-32e1-4e65-b81f-000b3ddc7606
+Диалог ведёт Gemini через ProxyAPI — не набор жёстких правил. Понимает
+произвольные формулировки жалоб, помнит контекст, отвечает по цене и акциям
+клиники. Есть офлайн-режим на правилах — включается сам, если ключ ProxyAPI
+недоступен.
 
-## Run Locally
+Проект сделан в Google AI Studio, репозиторий на GitHub:
+https://github.com/samgul511/Neuro-Call — правки переносятся между локальной
+копией и AI Studio через git (ветка → Pull Request → merge → Deploy в AI Studio).
 
-**Prerequisites:**  Node.js
+## Установка с нуля
 
+Понадобится:
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+- Node.js (проверено на 20+)
+- Ключ ProxyAPI (`PROXYAPI_KEY`) — для доступа к Gemini из РФ. Получить на
+  https://proxyapi.ru, личный кабинет → API-ключи.
+
+Шаги:
+
+```bash
+git clone https://github.com/samgul511/Neuro-Call.git
+cd Neuro-Call
+npm install
+```
+
+Скопировать `.env.example` в `.env` и вписать значения (см. раздел «Настройки»).
+
+## Как запустить
+
+```bash
+npm run dev
+```
+
+Откроется на **http://localhost:3000**. Сервер — Express, раздаёт и API, и
+React-клиент через Vite middleware (`server.ts`). Отдельного клиентского
+процесса нет.
+
+Что должно произойти: в консоли — «Сервер контроля качества запущен на
+порту 3000», в браузере — интерфейс с вкладками Голос/Мессенджер.
+
+Голосовой режим работает только в **Chrome** или **Edge** (используют Web
+Speech API — распознавание и синтез речи). В остальных браузерах вкладка
+«Голос» автоматически переходит в режим текстовой симуляции звонка.
+
+## Восстановление после переустановки ОС / на новой машине
+
+1. Установить Node.js.
+2. `git clone https://github.com/samgul511/Neuro-Call.git`
+3. `cd Neuro-Call && npm install`
+4. Создать `.env` из `.env.example`, вписать `PROXYAPI_KEY` (взять в личном
+   кабинете ProxyAPI — см. раздел «Установка с нуля»).
+5. `npm run dev`, проверить http://localhost:3000/api/health — должно
+   вернуть `{"status":"ok",...}`.
+
+## Настройки
+
+Файл **`.env`** (в `.gitignore`, создаётся вручную из `.env.example`):
+
+```
+VITE_API_SECRET=default_development_key   # защита вебхуков /api/v1/webhooks/*
+PORT=3000
+PROXYAPI_KEY=                              # ключ ProxyAPI для Gemini
+```
+
+Без `PROXYAPI_KEY` диалог автоматически откатывается на офлайн-логику в
+`server.ts` (`getOfflineDialogueReply`) — она беднее, чем ответы Gemini,
+но приложение не падает.
+
+**Факты о клинике** (специалисты, цены, акции, адрес) — единственный
+источник: `src/constants/knowledgeBase.ts`. Правится там, промт
+(`prompts/dialoguePrompt.ts`) подхватывает изменения автоматически, ничего
+не нужно дублировать в тексте промта.
+
+**Поведение AI-администратора** — `prompts/dialoguePrompt.ts`, разбит на
+разделы (роль, тон речи, этапы диалога, данные клиники, сценарии, запреты,
+формат ответа).
+
+**Промт для кнопки «Симуляция»** (диалог со случайной персоной пациента) —
+`prompts/simulationPrompt.ts`.
+
+## Если сломалось
+
+**Где смотреть:** консоль, где запущен `npm run dev` — туда пишутся все
+запросы, ошибки ProxyAPI (`[DIALOGUE CONTROLLER] Error during ProxyAPI
+processing...`) и результаты диалогов. В браузере — панель «Live System
+Logs» в интерфейсе приложения.
+
+**Типичные проблемы:**
+
+- **Диалог отвечает шаблонно, не понимает свободную речь** — значит, ушёл в
+  офлайн-фолбэк. Проверить в консоли сервера строку `ProxyAPI HTTP ...` —
+  там код ошибки. Частая причина: истёк или неверный `PROXYAPI_KEY`, либо
+  модель (`gemini/gemini-2.5-flash` в `server.ts`) отключена на стороне
+  ProxyAPI — тогда посмотреть актуальный список моделей через
+  `GET https://openai.api.proxyapi.ru/v1/models`.
+- **Голос обрывается / эхо / не слышит первые слова** — открыть «Live System
+  Logs» в приложении, найти `Speech Recognition Error`. Код `aborted` и
+  `no-speech` — норма (штатное глушение микрофона на время озвучки
+  оператора), звонок не должен из-за них обрываться. Любой другой код —
+  баг, разбирать в `src/components/MainTestingWidget.tsx`, функция
+  `speakText` и обработчики `recognition.onerror`/`onend`.
+- **`npx tsc --noEmit` падает** — проверить типы перед любым переносом
+  правок в AI Studio, ошибки компиляции там не всегда заметны сразу.
+
+## Дизайн-документ
+
+Отдельного дизайн-документа нет. Архитектура и карта кода — в
+[CLAUDE.md](CLAUDE.md) этого репозитория.
