@@ -47,7 +47,7 @@ export function MessagesTable() {
         
         setMessages([...realMessages, ...initialMessages]);
       } catch (e) {
-        console.error("Failed to fetch messages history:", e);
+        console.warn("Failed to fetch messages history:", e);
         if (retryCount < 3) {
           setTimeout(() => fetchHistory(retryCount + 1), 1000 * (retryCount + 1));
         }

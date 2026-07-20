@@ -49,7 +49,7 @@ export function CallsTable() {
           
           setCalls([...realCalls, ...initialCalls]);
       } catch (e) {
-        console.error("Failed to fetch history:", e);
+        console.warn("Failed to fetch history:", e);
         if (retryCount < 3) {
           setTimeout(() => fetchHistory(retryCount + 1), 1000 * (retryCount + 1));
         }

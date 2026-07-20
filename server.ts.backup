@@ -1,8 +1,10 @@
-// Checkpoint copy of server.ts
 import express from "express";
 import path from "path";
 import rateLimit from "express-rate-limit";
 import fs from "fs";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 async function startServer() {
   console.log("Starting server initialization...");
@@ -80,6 +82,511 @@ patientName: null
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // Вспомогательная функция для офлайн диалоговой системы
+  function getOfflineDialogueReply(text: string, state: any) {
+    const userText = text.toLowerCase().trim();
+    const hasWords = (words: string[]) => words.some(word => userText.includes(word));
+
+    const cloneState = {
+      step: state.step || "greeting",
+      specialist: state.specialist || null,
+      complaints: state.complaints || null,
+      selected_time: state.selected_time || null,
+      patient_name: state.patient_name || null,
+      agreed: !!state.agreed
+    };
+
+    const emergencyKeywords = [
+      "острая боль", "сильная боль", "задыхаюсь", "плохо", 
+      "сердце", "температура 40", "кровь", "умираю", 
+      "скорая", "травма", "сломал", "потеря сознания", 
+      "инсульт", "инфаркт"
+    ];
+
+    // 1. EMERGENCY CHECK
+    const hasEmergency = emergencyKeywords.some(k => userText.includes(k));
+    if (hasEmergency) {
+      cloneState.step = "emergency_advice";
+      return {
+        next_step: "emergency_advice",
+        reply_text: "Внимание: ваше описание симптомов может указывать на состояние, требующее экстренной помощи. Пожалуйста, немедленно вызовите скорую помощь по номеру 103 или 112! Вы уже связались с экстренными службами?",
+        updated_fields: cloneState
+      };
+    }
+
+    if (cloneState.step === "emergency_advice") {
+      if (userText.includes("да") || userText.includes("вызвал") || userText.includes("вызван")) {
+        return {
+          next_step: "emergency_advice",
+          reply_text: "Это самое верное решение. Пожалуйста, дождитесь бригаду врачей. Мы будем рады видеть вас в нашей клинике для планового обследования позже. Могу ли я еще чем-то помочь?",
+          updated_fields: cloneState
+        };
+      } else {
+        return {
+          next_step: "emergency_advice",
+          reply_text: "Ваше здоровье — главный приоритет. Пожалуйста, позвоните в скорую (103) прямо сейчас. Запись на плановый прием при таких симптомах может быть опасной потерей времени.",
+          updated_fields: cloneState
+        };
+      }
+    }
+
+    // 1.5 PRIORITY ALTERNATIVE BOOKING REQUEST
+    const isAlternativeRequest =
+      userText.includes("другой вариант") ||
+      userText.includes("подешевле") ||
+      userText.includes("дешевле") ||
+      userText.includes("другого врача") ||
+      userText.includes("другой врач") ||
+      userText.includes("другую запись") ||
+      userText.includes("другой день") ||
+      userText.includes("другую дату") ||
+      userText.includes("другое время");
+
+    if (cloneState.step === "time" && isAlternativeRequest) {
+      cloneState.agreed = false;
+      return {
+        next_step: "time",
+        reply_text: "Могу предложить другого специалиста, другое время или другой ценовой диапазон. Что для вас предпочтительнее?",
+        updated_fields: cloneState
+      };
+    }
+
+    // Cost and duration
+    const isCostQuestion = hasWords(["цен", "стоим", "сколько стоит", "почем", "тариф"]);
+    const isPriceComplaint = isAlternativeRequest || hasWords(["дорого", "почему так", "почему такая", "скидк", "снизить"]);
+    const isDurationQuestion = hasWords(["длится", "длительность", "сколько по времени", "время приема", "продолжительность", "минут", "час"]);
+
+    if (isCostQuestion || isPriceComplaint || isDurationQuestion) {
+      if (isPriceComplaint) {
+        return {
+          next_step: cloneState.step,
+          reply_text: "Понимаю ваш вопрос. Первичный прием включает полноценную консультацию и детальный осмотр специалиста. При необходимости я могу подобрать другой вариант записи.",
+          updated_fields: cloneState
+        };
+      }
+      if (isCostQuestion) {
+        return {
+          next_step: cloneState.step,
+          reply_text: "Стоимость зависит от специалиста и вида приема. Подскажите, к какому врачу или на какую услугу вас интересует цена?",
+          updated_fields: cloneState
+        };
+      }
+      if (isDurationQuestion) {
+        return {
+          next_step: cloneState.step,
+          reply_text: "Продолжительность первичного приема обычно составляет от 30 до 60 минут в зависимости от специалиста и причины обращения.",
+          updated_fields: cloneState
+        };
+      }
+    }
+
+    // Think it over objection
+    if (userText.includes("я подумаю") || userText.includes("позже") || userText.includes("надо посоветоваться")) {
+      return {
+        next_step: cloneState.step,
+        reply_text: "Конечно. Если потребуется, я позже помогу подобрать удобное время или специалиста.",
+        updated_fields: cloneState
+      };
+    }
+
+    // Check reset dialogue on wantsReset
+    const wantsReset = hasWords(["запис", "запиш", "хоч", "нужн", "надо к", "косметол", "неврол", "лор"]);
+    if (cloneState.step === "confirmed" && wantsReset) {
+      cloneState.step = "greeting";
+      cloneState.specialist = null;
+      cloneState.complaints = null;
+      cloneState.selected_time = null;
+      cloneState.patient_name = null;
+      cloneState.agreed = false;
+    }
+
+    // Specialist extraction from text
+    const specialistsList = [
+      "терапевт", "педиатр", "кардиолог", "невролог", "гастроэнтеролог", 
+      "эндокринолог", "уролог", "гинеколог", "дерматолог", "косметолог", 
+      "офтальмолог", "лор", "хирург", "ортопед"
+    ];
+    let foundSpec = null;
+    for (const s of specialistsList) {
+      if (userText.includes(s)) {
+        foundSpec = s;
+        break;
+      }
+    }
+    // Synonyms and custom mappings
+    if (!foundSpec) {
+      if (userText.includes("ухо") || userText.includes("нос") || userText.includes("отит") || userText.includes("горл")) {
+        foundSpec = "лор";
+      } else if (userText.includes("глаз") || userText.includes("офтальмолог")) {
+        foundSpec = "офтальмолог";
+      } else if (userText.includes("косметол") || userText.includes("родинк") || userText.includes("удалить родинку") || userText.includes("высыпан") || userText.includes("кожа") || userText.includes("акне")) {
+        foundSpec = "косметолог";
+      } else if (userText.includes("неврол") || userText.includes("спина") || userText.includes("поясни") || userText.includes("голова") || userText.includes("мигрень") || userText.includes("болит голов")) {
+        foundSpec = "невролог";
+      } else if (userText.includes("живот") || userText.includes("желудок") || userText.includes("гастроэнтеролог")) {
+        foundSpec = "гастроэнтеролог";
+      } else if (userText.includes("кардиолог") || userText.includes("давление") || userText.includes("пульс")) {
+        foundSpec = "кардиолог";
+      }
+    }
+
+    if (foundSpec) {
+      cloneState.specialist = foundSpec;
+    }
+
+    // Complaints extraction
+    const isMoleRemoval = userText.includes("родинк") || userText.includes("удалить родинку") || userText.includes("родонк") || userText.includes("бородав");
+    const hasProvidedComplaints = isMoleRemoval || hasWords([
+      "высыпан", "постакне", "акне", "кожа", "пигмент", "морщин", "боль", "болит", "горло", "ухо", "нос", "отит", "кашель", "насморк", "живот", "желудок", "спина", "поясниц", "температур"
+    ]);
+    
+    if (hasProvidedComplaints) {
+      cloneState.complaints = text.trim();
+    }
+
+    // Time slots choosing
+    if (cloneState.step === "time" || userText.includes("слот") || userText.includes("время") || userText.includes("10:") || userText.includes("14:")) {
+      if (userText.includes("10") || userText.includes("утра") || userText.includes("первое")) {
+        cloneState.selected_time = "10:00";
+        cloneState.agreed = true;
+        cloneState.step = "name";
+      } else if (userText.includes("14") || userText.includes("30") || userText.includes("второе") || userText.includes("обед")) {
+        cloneState.selected_time = "14:30";
+        cloneState.agreed = true;
+        cloneState.step = "name";
+      }
+    }
+
+    // FSM dialogues handling
+    if (cloneState.step === "confirmed") {
+      return {
+        next_step: "confirmed",
+        reply_text: "Благодарю за обращение в 'НейроМед'! Мы всегда готовы помочь вам и вашим близким. Всего вам доброго!",
+        updated_fields: cloneState
+      };
+    }
+
+    // step = name
+    if (cloneState.step === "name") {
+      if (cloneState.patient_name) {
+        cloneState.step = "confirmed";
+        return {
+          next_step: "confirmed",
+          reply_text: `Отлично. Ваша запись подтверждена. Ждем вас завтра по адресу: ул. Медиков, д. 10. Если появятся дополнительные вопросы — я всегда помогу с организацией приема. Желаем здоровья!`,
+          updated_fields: cloneState
+        };
+      }
+      const looksLikeQuestionOrStatement = userText.includes("?") || hasWords(["стоит", "дорого", "почему", "сколько", "цена", "стоимость", "адрес", "врач", "когда", "время", "запис", "зачем", "скидк"]);
+      const words = text.trim().split(/\s+/);
+      if (words.length >= 1 && !looksLikeQuestionOrStatement && !userText.includes("записать") && !userText.includes("хочу") && !userText.includes("прием")) {
+        cloneState.patient_name = text.trim();
+        cloneState.step = "confirmed";
+        const spec = cloneState.specialist || "терапевт";
+        const time = cloneState.selected_time || "10:00";
+        return {
+          next_step: "confirmed",
+          reply_text: `Спасибо. Предварительная запись создана.\n\nСпециалист: ${spec}\nДата: Завтра\nВремя: ${time}\nПациент: ${text.trim()}\n\nАдминистратор свяжется с вами для подтверждения.`,
+          updated_fields: cloneState
+        };
+      } else {
+        return {
+          next_step: "name",
+          reply_text: "Мне необходимо ваше полное имя для корректного резервирования времени. Могли бы вы назвать его полностью?",
+          updated_fields: cloneState
+        };
+      }
+    }
+
+    // step = time
+    if (cloneState.step === "time") {
+      if (cloneState.selected_time) {
+        cloneState.step = "name";
+        return {
+          next_step: "name",
+          reply_text: `Договорились. Записываю вас на завтра в ${cloneState.selected_time}. Первичный прием стоит 2500 рублей. Назовите, пожалуйста, ваше ФИО.`,
+          updated_fields: cloneState
+        };
+      } else {
+        return {
+          next_step: "time",
+          reply_text: "На завтра доступны только 10:00 или 14:30. Также я могу подобрать специалиста в другом ценовом диапазоне или на другой день, если это будет удобнее.",
+          updated_fields: cloneState
+        };
+      }
+    }
+
+    // If both specialist and complaints are known
+    if (cloneState.specialist && cloneState.complaints) {
+      cloneState.step = "time";
+      return {
+        next_step: "time",
+        reply_text: `Понимаю вас. С такими симптомами профильно помогает наш ${cloneState.specialist}. На завтра у нас есть свободные окна: в 10:00 утром и в 14:30. Какое время вам было бы удобнее?`,
+        updated_fields: cloneState
+      };
+    }
+
+    // If specialist only is known
+    if (cloneState.specialist && !cloneState.complaints) {
+      cloneState.step = "complaints";
+      return {
+        next_step: "complaints",
+        reply_text: `Поняла вас. Подскажите, пожалуйста, что именно вас беспокоит?`,
+        updated_fields: cloneState
+      };
+    }
+
+    // Default fallback - ask for specialist
+    cloneState.step = "specialist";
+    const hasGreeting = userText.includes("привет") || userText.includes("здравствуй") || userText.includes("добрый день") || userText.includes("добрый вечер");
+    if (hasGreeting) {
+      return {
+        next_step: "specialist",
+        reply_text: "Здравствуйте! Подскажите, пожалуйста, к какому специалисту вы хотите записаться или что конкретно вас беспокоит?",
+        updated_fields: cloneState
+      };
+    }
+
+    return {
+      next_step: "specialist",
+      reply_text: "Здравствуйте! Вас приветствует регистратура клиники 'НейроМед'. Подскажите, пожалуйста, к какому специалисту вы хотите записаться или что конкретно вас беспокоит?",
+      updated_fields: cloneState
+    };
+  }
+
+  // Единый контроллер диалога
+  app.post("/api/v1/dialogue/reply", async (req, res) => {
+    try {
+      const { text, history = [], state = {} } = req.body;
+      if (!text) {
+        return res.status(400).json({ error: "Missing required parameter 'text'" });
+      }
+
+      console.log("[DIALOGUE CONTROLLER] User input:", text, "State:", state);
+
+      const proxyApiKey = process.env.PROXYAPI_KEY || process.env.PROXY_API_KEY;
+      if (proxyApiKey) {
+        try {
+          const systemPrompt = `Ты — AI-администратор клиники «НейроМед» (г. Москва).
+Твоя задача — определить нужного специалиста, помочь пациенту записаться, снизить тревожность.
+
+СТРОГИЕ ПРАВИЛА:
+1. Отвечай кратко, естественно и спокойно. Без канцелярита и длинных объяснений.
+2. Отвечай максимум 2-3 предложениями! Это критическое требование!
+3. Задавай только ОДИН следующий вопрос за раз.
+4. Не здоровайся повторно. Если пациент поздоровался, но этап не "greeting", просто ответь на его реплику.
+5. Не спрашивай повторно уже полученную информацию. Вся известная информация передается тебе в current_state.
+6. Не ставь диагнозы и не назначай лечение.
+7. Не возвращайся к предыдущему этапу диалога.
+8. Если у пациента экстренные симптомы (сильная острая боль, удушье, потеря сознания, инсульт, инфаркт), ТЫ ОБЯЗАН переключить step на "emergency_advice" и настоятельно рекомендовать вызвать скорую помощь (103 или 112).
+
+Этапы диалога:
+- greeting: приветствие.
+- specialist: определение/выбор специалиста.
+- complaints: сбор жалоб и причин обращения.
+- time: выбор даты и времени приема. Кнопки на UI предлагают "10:00" утром и "14:30" в обед на завтра. Стоимость — 2500 руб.
+- name: сбор ФИО пациента для подтверждения.
+- confirmed: запись подтверждена, финальное прощание.
+- emergency_advice: выданы рекомендации о скорой помощи.
+
+Важная маршрутизация по жалобам (если специалист не был указан явно):
+- Удаление родинки, бородавки, высыпания, акне, кожа, морщины, пигментация -> "косметолог".
+- Боли в спине, пояснице, шее, мигрени, сильные головные боли -> "невролог".
+- Боль в горле, отит, ухо, насморк, нос, кашель, простуда -> "лор".
+- Боль в животе, желудке -> "гастроэнтеролог".
+
+Особые случаи:
+- Если пациент на этапе "time" просит другой вариант, предложить другого специалиста, другое время, другой день, подешевле, дешевле или говорит "дорого", установи next_step = "time", в updated_fields установи agreed = false и ответь: "Могу предложить другого специалиста, другое время или другой ценовой диапазон. Что для вас предпочтительнее?"
+- Если на этапе "name" пациент вводит имя/ФИО (например, Имя Фамилия Отчество), запиши это имя в patient_name, установи agreed = true и переведи next_step на "confirmed".
+
+Формат входных данных current_state:
+{
+  "step": "greeting" | "specialist" | "complaints" | "time" | "name" | "confirmed" | "emergency_advice",
+  "specialist": string | null,
+  "complaints": string | null,
+  "selected_time": string | null,
+  "patient_name": string | null,
+  "agreed": boolean
+}
+
+Ты ДОЛЖЕН вернуть исключительно валидный JSON-объект в следующем формате:
+{
+  "next_step": "greeting" | "specialist" | "complaints" | "time" | "name" | "confirmed" | "emergency_advice",
+  "reply_text": "строка с ответом",
+  "updated_fields": {
+    "specialist": "string | null",
+    "complaints": "string | null",
+    "selected_time": "string | null",
+    "patient_name": "string | null",
+    "agreed": boolean
+  }
+}`;
+
+          const userPrompt = `Текущая реплика пациента: "${text}"
+История переписки: ${JSON.stringify(history)}
+current_state перед репликой: ${JSON.stringify(state)}`;
+
+          const response = await fetch("https://openai.api.proxyapi.ru/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${proxyApiKey}`
+            },
+            body: JSON.stringify({
+              model: "gemini/gemini-2.0-flash",
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt }
+              ],
+              response_format: { type: "json_object" },
+              temperature: 0.1
+            })
+          });
+
+          if (response.ok) {
+            const raw = await response.json();
+            const content = raw.choices?.[0]?.message?.content;
+            if (content) {
+              const parsed = JSON.parse(content.trim());
+              console.log("[DIALOGUE CONTROLLER] LLM Output:", parsed);
+              return res.json({
+                next_step: parsed.next_step,
+                reply_text: parsed.reply_text,
+                updated_fields: {
+                  specialist: parsed.updated_fields?.specialist || state.specialist,
+                  complaints: parsed.updated_fields?.complaints || state.complaints,
+                  selected_time: parsed.updated_fields?.selected_time || state.selected_time,
+                  patient_name: parsed.updated_fields?.patient_name || state.patient_name,
+                  agreed: parsed.updated_fields?.agreed !== undefined ? parsed.updated_fields.agreed : state.agreed
+                }
+              });
+            }
+          }
+          console.error("[DIALOGUE CONTROLLER] ProxyAPI response failed, using offline fallback");
+        } catch (llmErr) {
+          console.error("[DIALOGUE CONTROLLER] Error during ProxyAPI processing, using offline fallback:", llmErr);
+        }
+      }
+
+      // Offline rule fallback
+      const offlineResult = getOfflineDialogueReply(text, state);
+      return res.json(offlineResult);
+    } catch (err: any) {
+      console.error("[DIALOGUE CONTROLLER SYSTEM ERROR]", err);
+      res.status(500).json({ error: err.message || "Internal server error" });
+    }
+  });
+
+  // Новый NLU эндпоинт через ProxyAPI (OpenAI-совместимый)
+  app.post("/api/v1/nlu/parse", async (req, res) => {
+    try {
+      const { text, stage } = req.body;
+      if (!text) {
+        return res.status(400).json({ error: "Missing required parameter 'text'" });
+      }
+
+      // Использование PROXYAPI_KEY или PROXY_API_KEY
+      const proxyApiKey = process.env.PROXYAPI_KEY || process.env.PROXY_API_KEY;
+      if (!proxyApiKey) {
+        console.warn("[NLU API] PROXYAPI_KEY is not defined. Falling back to offline logic.");
+        return res.json({
+          intent: "",
+          specialist: null,
+          complaints: null,
+          agreed_to_booking: false,
+          selected_time: null,
+          patient_name: null,
+          confidence: 0.0
+        });
+      }
+
+      const prompt = `Анализируй фразу пациента в контексте этапа диалога "${stage || "unknown"}" для клиники "НейроМед".
+Фраза пациента: "${text}"
+
+Правила извлечения:
+1. Слоты:
+   - specialist: врач, к которому хочет пациент (лор, невролог, косметолог, гинеколог, уролог, кардиолог, гастроэнтеролог). Если не указан и нет жалоб, указывающих на него, верни пустую строку.
+   - complaints: краткое описание жалоб или причин обращения на русском (например: "боль в горле", "удаление родинки", "боли в спине"). Если нет, верни пустую строку.
+   - selected_time: выбранное время, например "10:00" или "14:30". Если нет, верни пустую строку.
+   - patient_name: имя пациента, если он представился. Если нет, верни пустую строку.
+2. Интенты:
+   - "greeting" - приветствие
+   - "book_appointment" - намерение записаться
+   - "complain_symptoms" - описание симптомов/жалоб
+   - "select_time" - выбор времени приема
+   - "provide_name" - предоставление имени
+   - "objection_think" - возражение "я подумаю/посоветуюсь"
+   - "price_complaint" - возражение насчет цены ("дорого", "скидка")
+   - "alternative_booking" - просьба дать другой вариант ("другой вариант", "другой врач")
+   - "emergency" - экстренные симптомы (сильная боль, удушье, потеря сознания, инсульт, инфаркт)
+   - "other" - прочее
+3. confidence: твоя уверенность в извлечении от 0.0 до 1.0. Если фраза неоднозначная, занизь confidence.
+
+Ты ДОЛЖЕН вернуть исключительно валидный JSON-объект следующего формата:
+{
+  "intent": "строка",
+  "specialist": "строка",
+  "complaints": "строка",
+  "agreed_to_booking": булевое,
+  "selected_time": "строка",
+  "patient_name": "строка",
+  "confidence": число
+}`;
+
+      const response = await fetch("https://openai.api.proxyapi.ru/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${proxyApiKey}`
+        },
+        body: JSON.stringify({
+          model: "gemini/gemini-2.0-flash",
+          messages: [
+            { role: "system", content: "Ты — высокоточный NLU-модуль для клиники 'НейроМед'. Твоя цель — классифицировать изречение пациента и извлечь сущности." },
+            { role: "user", content: prompt }
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.1
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`ProxyAPI returned HTTP status ${response.status}`);
+      }
+
+      const raw = await response.json();
+      const content = raw.choices?.[0]?.message?.content;
+      if (!content) {
+        throw new Error("No content received from ProxyAPI endpoint.");
+      }
+
+      const parsed = JSON.parse(content.trim());
+
+      const result = {
+        intent: parsed.intent || "",
+        specialist: parsed.specialist && parsed.specialist !== "" ? parsed.specialist.toLowerCase().trim() : null,
+        complaints: parsed.complaints && parsed.complaints !== "" ? parsed.complaints.trim() : null,
+        agreed_to_booking: !!parsed.agreed_to_booking,
+        selected_time: parsed.selected_time && parsed.selected_time !== "" ? parsed.selected_time.trim() : null,
+        patient_name: parsed.patient_name && parsed.patient_name !== "" ? parsed.patient_name.trim() : null,
+        confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.0
+      };
+
+      res.json(result);
+    } catch (error: any) {
+      console.error("[NLU API ERROR] Fail via ProxyAPI:", error);
+      res.json({
+        intent: "",
+        specialist: null,
+        complaints: null,
+        agreed_to_booking: false,
+        selected_time: null,
+        patient_name: null,
+        confidence: 0.0,
+        error: error.message || String(error)
+      });
+    }
   });
 
   app.get("/api/v1/history", (req, res) => {
