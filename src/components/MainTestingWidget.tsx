@@ -828,9 +828,6 @@ export function MainTestingWidget({
         setTimeout(() => restartMic(attempt + 1), 300);
       } else {
         micRestartFailuresRef.current += 1;
-        fetch(
-          `/api/health?mic_restart_failed=${micRestartFailuresRef.current}`,
-        ).catch(() => {});
       }
     }
   };
@@ -883,7 +880,11 @@ export function MainTestingWidget({
       setIsSpeaking(true);
       ttsResolveRef.current = resolve;
 
+      let finished = false;
       const finishTTS = () => {
+        if (finished) return; // onend/onerror/watchdog — whoever fires first wins
+        finished = true;
+        if (watchdogId) clearTimeout(watchdogId);
         isTTSActiveRef.current = false;
         setIsSpeaking(false);
         ttsEndTimeRef.current = Date.now();
@@ -901,7 +902,24 @@ export function MainTestingWidget({
         finishTTS();
       };
 
+      // Chrome bug: for long utterances speechSynthesis often fires neither
+      // onend nor onerror — the promise would hang and lock the mic forever.
+      // Watchdog force-finishes based on an estimated speaking duration
+      // (~14 chars/sec at rate 0.95) plus a safety margin.
+      const estMs = Math.max(6000, (text.length / 14) * 1000 + 4000);
+      const watchdogId = setTimeout(finishTTS, estMs);
+
       window.speechSynthesis.speak(utterance);
+
+      // Chrome pauses long utterances after ~15s; nudge it to keep going.
+      const keepAlive = setInterval(() => {
+        if (finished || !window.speechSynthesis.speaking) {
+          clearInterval(keepAlive);
+          return;
+        }
+        window.speechSynthesis.pause();
+        window.speechSynthesis.resume();
+      }, 10000);
     });
   };
   const startVoiceTest = async () => {
